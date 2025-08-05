@@ -2,6 +2,8 @@ import os
 import cv2
 import torch
 import numpy as np
+import random
+import matplotlib.pyplot as plt
 from torchvision import transforms
 from PIL import Image
 from moviepy.video.io.ImageSequenceClip import ImageSequenceClip
@@ -14,11 +16,11 @@ def unnormalize(x):
     """Convert tensor from [-1, 1] to [0, 1]."""
     return (x + 1) / 2
 
-def load_and_process_video(video_path, num_frames=16, crop_size=512):
+def load_and_process_video(video_path, num_frame=20, crop_size=512):
     """Load and process the first num_frames of a video."""
     frames = []
     transform = transforms.Compose([
-        transforms.CenterCrop(crop_size),
+        # transforms.CenterCrop(crop_size),
         transforms.ToTensor(),
         transforms.Lambda(lambda x: x * 2 - 1)
     ])
@@ -26,21 +28,34 @@ def load_and_process_video(video_path, num_frames=16, crop_size=512):
     if not cap.isOpened():
         raise ValueError(f"Cannot open video file: {video_path}")
 
-    for _ in range(num_frames):
+    # ===== 最初のフレームで縦横を判定 =====
+    ret, test_frame = cap.read()
+    if not ret:
+        raise RuntimeError("動画が読み込めませんでした")
+    needs_rotation = test_frame.shape[1] > test_frame.shape[0]  # W > H → 回転必要
+    cap.set(cv2.CAP_PROP_POS_FRAMES, 0)  # 最初に戻す
+
+    for _ in range(num_frame):
         ret, frame = cap.read()
         if not ret:
             break
+
+        # ==== フレームもマスクも縦向きになるように回転 ====
+        if needs_rotation:
+            frame = cv2.rotate(frame, cv2.ROTATE_90_CLOCKWISE)
+
         frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        frames.append(transform(Image.fromarray(frame)))
+        # frames.append(transform(Image.fromarray(frame)))
+        frames.append(transform(frame))
 
     cap.release()
 
-    if len(frames) < num_frames:
-        raise ValueError(f"Insufficient frames: expected {num_frames}, got {len(frames)}.")
+    if len(frames) < num_frame:
+        raise ValueError(f"Insufficient frames: expected {num_frame}, got {len(frames)}.")
 
     return torch.stack(frames)
 
-def save_video_from_frames(image_pred, save_pth, fps=8):
+def save_video_from_frames(image_pred, save_pth, fps=30):
     """Save tensor frames as a video."""
     frames = [
         (clip_image(unnormalize(image_pred[0][i].unsqueeze(0))) * 255)
@@ -51,17 +66,26 @@ def save_video_from_frames(image_pred, save_pth, fps=8):
     video_clip.write_videofile(save_pth, codec='libx264')
     print(f"Video saved to {save_pth}")
 
-def apply_mask_to_video(video_path, mask_folder, crop_size=512):
+def apply_mask_to_video(video_path, mask_folder, num_frame=30, crop_size=512):
     cap = cv2.VideoCapture(video_path)
     frames = []
     frame_idx = 0
+
     transform = transforms.Compose([
-        transforms.CenterCrop(crop_size),
+        # transforms.CenterCrop(crop_size),
         transforms.ToTensor(),
         transforms.Lambda(lambda x: x * 2 - 1)  # Convert [0, 1] to [-1, 1]
     ])
 
-    while True:
+    # ===== 最初のフレームで縦横を判定 =====
+    ret, test_frame = cap.read()
+    if not ret:
+        raise RuntimeError("動画が読み込めませんでした")
+
+    needs_rotation = test_frame.shape[1] > test_frame.shape[0]  # 横向きなら回転
+    cap.set(cv2.CAP_PROP_POS_FRAMES, 0)  # 最初に戻す
+
+    while len(frames) < num_frame:
         ret, frame = cap.read()
         if not ret:
             break
@@ -76,27 +100,31 @@ def apply_mask_to_video(video_path, mask_folder, crop_size=512):
             frame_idx += 1
             continue
 
-        frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        # ==== 回転処理（動画フレームとマスク両方） ====
+        if needs_rotation:
+            frame = cv2.rotate(frame, cv2.ROTATE_90_CLOCKWISE)
 
-        # Fix broadcasting issue
-        # result_frame = np.where(mask[:, :, None] > 0, frame, 128).astype(np.uint8)
+        frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         mask_float = mask.astype(np.float32) / 255.0
 
         if mask_float.ndim == 2:
-            mask_float = mask_float[:, :, None]
+            mask_float = mask_float[:, :, None]  # (H, W) → (H, W, 1)
 
         gray_background = np.ones_like(frame, dtype=np.float32) * 128.0
         result_frame = frame.astype(np.float32) * mask_float + gray_background * (1.0 - mask_float)
-
         result_frame = np.clip(result_frame, 0, 255).astype(np.uint8)
-        result_image = Image.fromarray(result_frame)
-        processed_frame = transform(result_image)
+
+        # ==== PILを経由せずTensor変換 ====
+        # result_image = Image.fromarray(result_frame)
+        # processed_frame = transform(result_image)
+        processed_frame = transform(result_frame)
         frames.append(processed_frame)
+
         frame_idx += 1
 
     cap.release()
 
-    if not frames:
-        raise ValueError("No valid frames found.")
+    if len(frames) < num_frame:
+        raise ValueError(f"Insufficient frames: expected {num_frame}, got {len(frames)}.")
 
     return torch.stack(frames)

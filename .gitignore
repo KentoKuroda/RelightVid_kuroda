@@ -2,7 +2,11 @@ demo_utils1.py
 tmp
 models
 stablediffusionapi
-output
+
+assets/
+outputs/
+*.pth
+
 masks_animatediff
 .gradio
 app.py
