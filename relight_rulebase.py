@@ -56,8 +56,8 @@ def compute_foreground_stats(video_path):
 
 def main(args):
     background_video = f"./assets/video_bg/recording_{args.background_type}.mp4"
-    output_video = f"./outputs/relight_rulebase/{args.background_type}.mp4"
-    foreground_video = f"./assets/input/{args.video_type}.mov"
+    output_video = f"./outputs/relight_rulebase/{args.video_type}/{args.background_type}.mp4"
+    foreground_video = f"./assets/input/{args.video_type}.mp4"
     mask_dir = f"./assets/mask/{args.video_type}"
 
     # 背景と前景の統計

@@ -3,8 +3,6 @@ tmp
 models
 stablediffusionapi
 
-assets/
-outputs/
 *.pth
 
 masks_animatediff
