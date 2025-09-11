@@ -14,14 +14,13 @@ DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 def parse_arguments():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--input_video", type=str, default="assets/input/kuroda.mp4")
-    parser.add_argument("--output_mask_dir", type=str, default="assets/mask/kuroda")
+    parser.add_argument("--video_type", type=str, default="kuroda_00070911_1145")
     return parser.parse_args()
 
 def main():
     args = parse_arguments()
-    input_video_path = args.input_video
-    output_mask_dir = args.output_mask_dir
+    input_video_path = f"./assets/input/{args.video_type}.mp4"
+    output_mask_dir = f"./assets/mask/{args.video_type}"
 
     # ==== SAMセットアップ ====
     sam = sam_model_registry[MODEL_TYPE](checkpoint=SAM_CHECKPOINT)

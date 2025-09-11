@@ -16,7 +16,7 @@ def unnormalize(x):
     """Convert tensor from [-1, 1] to [0, 1]."""
     return (x + 1) / 2
 
-def load_and_process_video(video_path, num_frame=90, crop_size=256):
+def load_and_process_video(video_path, num_frame=90, crop_size=256, resize_bg=(480,270)):
     """Load and process the first num_frames of a video."""
     frames = []
     transform = transforms.Compose([
@@ -46,6 +46,11 @@ def load_and_process_video(video_path, num_frame=90, crop_size=256):
 
         frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         # frames.append(transform(Image.fromarray(frame)))
+
+        # ==== 背景だけ解像度を下げる ====
+        if resize_bg is not None:
+            frame = cv2.resize(frame, resize_bg)
+
         frames.append(transform(frame))
 
     cap.release()
@@ -72,7 +77,7 @@ def apply_mask_to_video(video_path, mask_folder, num_frame=90, crop_size=256):
     frame_idx = 0
 
     transform = transforms.Compose([
-        # transforms.CenterCrop(crop_size),
+        transforms.CenterCrop(crop_size),
         transforms.ToTensor(),
         transforms.Lambda(lambda x: x * 2 - 1)  # Convert [0, 1] to [-1, 1]
     ])
@@ -117,6 +122,9 @@ def apply_mask_to_video(video_path, mask_folder, num_frame=90, crop_size=256):
         # ==== PILを経由せずTensor変換 ====
         # result_image = Image.fromarray(result_frame)
         # processed_frame = transform(result_image)
+        if isinstance(result_frame, np.ndarray):
+            result_frame = Image.fromarray(result_frame)
+
         processed_frame = transform(result_frame)
         frames.append(processed_frame)
 
